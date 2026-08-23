@@ -69,6 +69,37 @@ export default function Settings() {
     };
   }, [previewOpen, camId, micId, push]);
 
+  const [granting, setGranting] = useState(false);
+  const devicesEmpty =
+    devices.cameras.length === 0 && devices.mics.length === 0 && devices.speakers.length === 0;
+
+  const grantAccess = async () => {
+    setGranting(true);
+    try {
+      // Trigger the browser permission prompt; labels + full device list
+      // only become available to the page after permission is granted.
+      const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      s.getTracks().forEach((t) => t.stop());
+      const next = await listDevices();
+      setDevices(next);
+      push(
+        "success",
+        "Devices found",
+        `${next.cameras.length} camera(s), ${next.mics.length} mic(s) available.`
+      );
+    } catch (e) {
+      push(
+        "error",
+        "Permission not granted",
+        e instanceof DOMException && e.name === "NotAllowedError"
+          ? "The browser blocked camera/mic access. Allow it in the site settings, then retry."
+          : "No camera or microphone is available on this device."
+      );
+    } finally {
+      setGranting(false);
+    }
+  };
+
   if (!user || !prefs) return null;
   const settings = sim.getSettings();
 
@@ -245,28 +276,57 @@ export default function Settings() {
 
           {section === "devices" && (
             <div className="space-y-4">
+              {devicesEmpty ? (
+                <div className="a-fadeup rounded-2xl border border-dashed border-warn/50 bg-warn/8 p-6">
+                  <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-warn/15 text-warn">
+                      <Mic size={22} />
+                    </span>
+                    <div className="flex-1">
+                      <h3 className="font-display text-[15.5px] font-bold">No devices listed yet</h3>
+                      <p className="mt-1 text-[13px] leading-relaxed text-sub">
+                        Browsers hide device names until you allow camera &amp; microphone access for this site.
+                        Grant permission once and every picker below fills with your real devices.
+                      </p>
+                    </div>
+                    <Button onClick={grantAccess} loading={granting} className="shrink-0">
+                      {granting ? "Waiting for browser…" : "Enable device access"}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 rounded-2xl border border-ok/30 bg-ok/8 px-4 py-3">
+                  <OnlineDot />
+                  <p className="text-[13px] font-semibold">
+                    {devices.cameras.length} camera{devices.cameras.length === 1 ? "" : "s"} · {devices.mics.length} microphone{devices.mics.length === 1 ? "" : "s"} · {devices.speakers.length} speaker{devices.speakers.length === 1 ? "" : "s"} detected
+                  </p>
+                  <button onClick={grantAccess} className="ml-auto text-[12.5px] font-bold text-brand underline-offset-2 hover:underline">
+                    Rescan
+                  </button>
+                </div>
+              )}
+
               <div className="rounded-2xl border border-line bg-panel p-5">
                 <h3 className="flex items-center gap-2 font-display text-[15px] font-bold"><Video size={16} className="text-brand" /> Camera</h3>
                 <select value={camId} onChange={(e) => pickDevice("cam", e.target.value)} className={cx(inputCls, "mt-3")} aria-label="Camera">
-                  <option value="">System default</option>
-                  {devices.cameras.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || "Camera"}</option>)}
+                  <option value="">{devices.cameras.length ? "System default" : "Default (permission needed to list)"}</option>
+                  {devices.cameras.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${d.deviceId.slice(0, 6)}`}</option>)}
                 </select>
-                {devices.cameras.length === 0 && <p className="mt-2 text-[12.5px] text-sub">No cameras listed — grant permission and open the preview to populate this list.</p>}
               </div>
               <div className="rounded-2xl border border-line bg-panel p-5">
                 <h3 className="flex items-center gap-2 font-display text-[15px] font-bold"><Mic size={16} className="text-brand" /> Microphone</h3>
                 <select value={micId} onChange={(e) => pickDevice("mic", e.target.value)} className={cx(inputCls, "mt-3")} aria-label="Microphone">
-                  <option value="">System default</option>
-                  {devices.mics.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || "Microphone"}</option>)}
+                  <option value="">{devices.mics.length ? "System default" : "Default (permission needed to list)"}</option>
+                  {devices.mics.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Microphone ${d.deviceId.slice(0, 6)}`}</option>)}
                 </select>
               </div>
               <div className="rounded-2xl border border-line bg-panel p-5">
                 <h3 className="flex items-center gap-2 font-display text-[15px] font-bold"><Volume2 size={16} className="text-brand" /> Speaker</h3>
                 <select value={spkId} onChange={(e) => pickDevice("spk", e.target.value)} className={cx(inputCls, "mt-3")} aria-label="Speaker">
-                  <option value="">System default</option>
-                  {devices.speakers.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || "Speaker"}</option>)}
+                  <option value="">{devices.speakers.length ? "System default" : "Default (permission needed to list)"}</option>
+                  {devices.speakers.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Speaker ${d.deviceId.slice(0, 6)}`}</option>)}
                 </select>
-                {devices.speakers.length === 0 && <p className="mt-2 text-[12.5px] text-sub">Speaker selection needs a prior media permission on this browser.</p>}
+                {devices.speakers.length === 0 && <p className="mt-2 text-[12.5px] text-sub">Speaker routing is available once media permission has been granted in this browser.</p>}
               </div>
               <Button variant="outline" onClick={() => setPreviewOpen(true)}><Camera size={15} /> Test camera & mic</Button>
             </div>
